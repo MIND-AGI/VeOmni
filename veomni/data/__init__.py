@@ -22,7 +22,15 @@ from .data_loader import DistributedDataloader, build_dataloader
 from .data_transform import DATA_TRANSFORM_REGISTRY, build_data_transform
 from .dataset import build_dataset
 from .dummy_dataset import build_dummy_dataset
-from .multimodal.multimodal_chat_template import build_multimodal_chat_template
+
+try:
+    from .multimodal.multimodal_chat_template import build_multimodal_chat_template
+except ImportError:
+    # 如果 multimodal_chat_template 模块中的依赖没有安装，导入会失败，此时我们定义一个占位函数
+    def build_multimodal_chat_template(*args, **kwargs):
+        raise ImportError(
+            "Failed to import build_multimodal_chat_template. Please make sure you have installed the required dependencies for the multimodal module."
+        )
 
 
 __all__ = [

@@ -164,3 +164,6 @@ nsysoutput/
 
 # for personal specific claude instructions.
 .claude/CLAUDE.md
+
+# VeOmni Experiments
+veomni_experiments/

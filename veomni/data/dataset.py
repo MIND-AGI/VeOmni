@@ -39,6 +39,10 @@ from ..distributed.parallel_state import get_parallel_state
 from ..utils import logging
 from ..utils.dist_utils import main_process_first
 from ..utils.multisource_utils import parse_multisource_config
+from .jsonl_dataset import (
+    build_bufshuf_stateful_jsonl_dataset,
+    build_stateful_jsonl_dataset,
+)
 
 
 logger = logging.get_logger(__name__)
@@ -1374,20 +1378,57 @@ def build_weighted_multisource_dataset(
         "source_names", source_names
     )  # if source_ids is not provided, use source_names as source_ids
 
+    source_dataset_type = multisource_config.get("source_dataset_type", "iterable")
+    source_dataset_types = (
+        [source_dataset_type] * len(sources)
+        if isinstance(source_dataset_type, str)
+        else list(source_dataset_type)
+    )
+    if len(source_dataset_types) != len(sources):
+        raise ValueError("source_dataset_type must be a string or a list aligned with sources")
+
+    source_text_key = multisource_config.get("source_text_key", kwargs.get("text_keys", "text"))
+    source_sample_buffer_size = int(multisource_config.get("source_sample_buffer_size", 1000))
+
     level = multisource_config.get("level", "sample")
     stopping_strategy = multisource_config.get("stopping_strategy", "first_exhausted")
     split_by_node = multisource_config.get("upstream_sharded", True)
 
-    datasets = [
-        build_iterable_dataset(
-            train_path=source,
-            seed=seed,
-            transform=transform,
-            split_by_node=split_by_node,
-            shuffle=shuffle,
-        )
-        for source in sources
-    ]
+    datasets = []
+    for source, dataset_type in zip(sources, source_dataset_types):
+        if dataset_type == "iterable":
+            dataset = build_iterable_dataset(
+                train_path=source,
+                seed=seed,
+                transform=transform,
+                split_by_node=split_by_node,
+                shuffle=shuffle,
+            )
+        elif dataset_type == "sjsonl":
+            dataset = build_stateful_jsonl_dataset(
+                train_path=source,
+                transform=transform,
+                seed=seed,
+                shuffle=shuffle,
+                split_by_node=split_by_node,
+                text_key=source_text_key,
+            )
+        elif dataset_type == "bufshuf_sjsonl":
+            dataset = build_bufshuf_stateful_jsonl_dataset(
+                train_path=source,
+                transform=transform,
+                seed=seed,
+                shuffle=shuffle,
+                split_by_node=split_by_node,
+                text_key=source_text_key,
+                sample_buffer_size=source_sample_buffer_size,
+            )
+        else:
+            raise ValueError(
+                "Unsupported source dataset type in veomni_weighted_multisource: "
+                f"{dataset_type}. Supported: iterable, sjsonl, bufshuf_sjsonl"
+            )
+        datasets.append(dataset)
 
     return WeightedMultiSourceDataset(
         datasets=datasets,
